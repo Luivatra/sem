@@ -314,6 +314,11 @@ fn get_nix() -> Option<Language> {
     Some(tree_sitter_nix::LANGUAGE.into())
 }
 
+#[cfg(feature = "lang-aiken")]
+fn get_aiken() -> Option<Language> {
+    Some(tree_sitter_aiken::LANGUAGE.into())
+}
+
 /// Inside JS/TS function bodies, suppress variable declarations so that local
 /// variables are not extracted as nested entities. Inner function/class
 /// declarations are still extracted for diff granularity.
@@ -899,6 +904,28 @@ static NIX_CONFIG: LanguageConfig = LanguageConfig {
     suppressed_nested_entities: &[],
     scope_boundary_types: &[],
     get_language: get_nix,
+    scope_resolve: None,
+};
+
+#[cfg(feature = "lang-aiken")]
+static AIKEN_CONFIG: LanguageConfig = LanguageConfig {
+    id: "aiken",
+    extensions: &[".ak"],
+    entity_node_types: &[
+        "function",
+        "validator",
+        "type_definition",
+        "type_alias",
+        "type_enum",
+        "type_struct",
+        "constant",
+        "test",
+    ],
+    container_node_types: &[],
+    call_entity_identifiers: &[],
+    suppressed_nested_entities: &[],
+    scope_boundary_types: &["function"],
+    get_language: get_aiken,
     scope_resolve: None,
 };
 
@@ -1592,6 +1619,8 @@ macro_rules! all_configs {
             &ZIG_CONFIG,
             #[cfg(feature = "lang-nix")]
             &NIX_CONFIG,
+            #[cfg(feature = "lang-aiken")]
+            &AIKEN_CONFIG,
         ]
     }};
 }

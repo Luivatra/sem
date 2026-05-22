@@ -337,6 +337,20 @@ impl EntityGraph {
                                 }
                             }
                         }
+                    } else {
+                        // module.member: resolve via import table (handles use module / import module)
+                        let import_key = (entity.file_path.clone(), member.to_string());
+                        if let Some(target_id) = import_table.get(&import_key) {
+                            if target_id != &entity.id {
+                                entity_edges.push((
+                                    entity.id.clone(),
+                                    target_id.clone(),
+                                    RefType::Calls,
+                                ));
+                                consumed_words.insert(member.to_string());
+                                consumed_words.insert(receiver.to_string());
+                            }
+                        }
                     }
                     // Unresolved chains fall through to bag-of-words below
                 }
@@ -737,6 +751,19 @@ impl EntityGraph {
                                     consumed_words.insert(receiver.to_string());
                                     break;
                                 }
+                            }
+                        }
+                    } else {
+                        let import_key = (entity.file_path.clone(), member.to_string());
+                        if let Some(target_id) = import_table.get(&import_key) {
+                            if target_id != &entity.id {
+                                entity_edges.push((
+                                    entity.id.clone(),
+                                    target_id.clone(),
+                                    RefType::Calls,
+                                ));
+                                consumed_words.insert(member.to_string());
+                                consumed_words.insert(receiver.to_string());
                             }
                         }
                     }
@@ -1593,6 +1620,61 @@ fn build_import_table(
             // Go imports are handled by the scope resolver (avoids O(n²) import table explosion).
             // Skip Go files here entirely.
 
+            // Aiken imports: use module_name / use module/path.{Name1, Name2}
+            let is_aiken = file_path.ends_with(".ak");
+            if is_aiken {
+                static AIKEN_USE_RE: LazyLock<Regex> = LazyLock::new(|| {
+                    Regex::new(r"(?m)^\s*use\s+([\w/]+)(?:\.?\{([^}]+)\})?").unwrap()
+                });
+
+                for cap in AIKEN_USE_RE.captures_iter(content) {
+                    let module_path = cap.get(1).unwrap().as_str();
+                    let source_module = module_path.rsplit('/').next().unwrap_or(module_path);
+
+                    if let Some(names_str) = cap.get(2) {
+                        for name_part in names_str.as_str().split(',') {
+                            let imported_name = name_part.trim();
+                            if imported_name.is_empty() { continue; }
+                            if let Some(target_ids) = symbol_table.get(imported_name) {
+                                let target = target_ids.iter().find(|id| {
+                                    entity_map.get(*id).map_or(false, |e| {
+                                        let stem = e.file_path.rsplit('/').next().unwrap_or(&e.file_path);
+                                        let stem = strip_file_ext(stem);
+                                        stem == source_module
+                                    })
+                                });
+                                if let Some(target_id) = target {
+                                    local_imports.push((
+                                        (file_path.clone(), imported_name.to_string()),
+                                        target_id.clone(),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    // In Aiken, both `use module` and `use module.{X}` make the module
+                    // available for qualified calls (module.func). Register all entities
+                    // from the source module so dot-chain resolution works.
+                    {
+                        for (name, target_ids) in symbol_table.iter() {
+                            let target = target_ids.iter().find(|id| {
+                                entity_map.get(*id).map_or(false, |e| {
+                                    let stem = e.file_path.rsplit('/').next().unwrap_or(&e.file_path);
+                                    let stem = strip_file_ext(stem);
+                                    stem == source_module
+                                })
+                            });
+                            if let Some(target_id) = target {
+                                local_imports.push((
+                                    (file_path.clone(), name.clone()),
+                                    target_id.clone(),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+
             Some(local_imports)
         })
         .collect();
@@ -1646,13 +1728,11 @@ fn strip_js_ext(s: &str) -> &str {
 
 /// Strip common file extensions from a filename.
 fn strip_file_ext(s: &str) -> &str {
-    s.strip_suffix(".py")
-        .or_else(|| s.strip_suffix(".ts"))
-        .or_else(|| s.strip_suffix(".js"))
-        .or_else(|| s.strip_suffix(".tsx"))
-        .or_else(|| s.strip_suffix(".jsx"))
-        .or_else(|| s.strip_suffix(".rs"))
-        .unwrap_or(s)
+    if let Some(dot_pos) = s.rfind('.') {
+        &s[..dot_pos]
+    } else {
+        s
+    }
 }
 
 /// Strip comments and string literals from content to avoid false references.
