@@ -1871,6 +1871,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-aiken"
 version = "0.1.0"
+source = "git+https://github.com/Luivatra/tree-sitter-aiken?branch=feat%2Faiken-v1.1-grammar#964814a650e3a325935d536ab0286c37dbba7a08"
 dependencies = [
  "cc",
  "tree-sitter-language",

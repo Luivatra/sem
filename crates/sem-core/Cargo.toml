@@ -97,7 +97,7 @@ thiserror = "2"
 rayon = { version = "1.10", optional = true }
 tree-sitter-zig = { version = "1.1.2", optional = true }
 tree-sitter-nix = { version = "0.3", optional = true }
-tree-sitter-aiken = { path = "../../../cardano/tree-sitter-aiken", optional = true }
+tree-sitter-aiken = { git = "https://github.com/Luivatra/tree-sitter-aiken", branch = "feat/aiken-v1.1-grammar", optional = true }
 
 [dev-dependencies]
 tempfile = "3.24.0"
